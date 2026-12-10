@@ -1,7 +1,7 @@
 import React, { useState, useRef } from 'react';
-import { Upload, Package, CheckCircle2, Loader2, Sparkles, FileText } from 'lucide-react';
+import { Upload, Package, CheckCircle2, Loader2, Sparkles, FileText, ClipboardList } from 'lucide-react';
 import toast from 'react-hot-toast';
-import api from '../utils/api';
+import api, { extractBlobErrorMessage, resolveApiErrorMessage } from '../utils/api';
 import { downloadBlob, downloadSampleCSV } from '../utils/download';
 import ExcelFormatCard from '../components/ExcelFormatCard';
 import { validateFile } from '../utils/fileValidation';
@@ -18,9 +18,10 @@ const STOCK_HEADERS = [
 
 const StockPage = () => {
   const [files, setFiles] = useState([]);
-  const [loading, setLoading] = useState(false);
+  const [loadingEndpoint, setLoadingEndpoint] = useState(null);
   const [validating, setValidating] = useState(false);
   const fileInputRef = useRef(null);
+  const loading = Boolean(loadingEndpoint);
 
   const handleFileChange = async (e) => {
     const selectedFiles = Array.from(e.target.files);
@@ -47,12 +48,14 @@ const StockPage = () => {
   };
 
   const handleProcess = async (endpoint, fileName) => {
+    if (loading || validating) return;
+
     if (files.length === 0) {
       toast.error('Please select files first');
       return;
     }
 
-    setLoading(true);
+    setLoadingEndpoint(endpoint);
     const formData = new FormData();
     files.forEach((file) => formData.append('file', file));
 
@@ -62,14 +65,22 @@ const StockPage = () => {
         headers: { 'Content-Type': 'multipart/form-data' },
       });
 
+      if (response.data instanceof Blob && response.data.type?.includes('application/json')) {
+        const errorMessage = (await extractBlobErrorMessage(response.data)) || 'Something went wrong';
+        toast.error(errorMessage);
+        return;
+      }
+
       downloadBlob(response.data, fileName);
       toast.success('Process completed successfully!');
     } catch (error) {
       console.error(error);
-      // api interceptor handles toast for non-blob responses usually, 
-      // but for blob we might need to parse error json if needed.
+      if (!error?._toastShown) {
+        const errorMessage = await resolveApiErrorMessage(error);
+        toast.error(errorMessage);
+      }
     } finally {
-      setLoading(false);
+      setLoadingEndpoint(null);
     }
   };
 
@@ -90,7 +101,7 @@ const StockPage = () => {
           </p>
         </div>
 
-        <div className="w-full md:w-[450px] space-y-6">
+        <div className="w-full md:w-[480px] space-y-6">
           {/* Hidden File Input */}
           <input
             type="file"
@@ -129,22 +140,30 @@ const StockPage = () => {
             )}
           </div>
 
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <button
               onClick={(e) => { e.stopPropagation(); handleProcess('/stock/consolidate', 'consolidated_stock.xlsx'); }}
               disabled={loading || validating || files.length === 0}
-              className="flex items-center justify-center gap-2 px-6 py-4 bg-gray-900 text-white rounded-2xl font-semibold hover:bg-gray-800 active:scale-95 transition-all disabled:opacity-50 disabled:pointer-events-none group"
+              className="flex items-center justify-center gap-2 px-3 py-4 bg-gray-900 text-white rounded-2xl text-sm font-semibold hover:bg-gray-800 active:scale-95 transition-all disabled:opacity-50 disabled:pointer-events-none group whitespace-nowrap"
             >
-              {loading || validating ? <Loader2 className="animate-spin" size={20} /> : <Sparkles className="text-blue-400 group-hover:animate-pulse" size={20} />}
+              {loadingEndpoint === '/stock/consolidate' || validating ? <Loader2 className="animate-spin shrink-0" size={18} /> : <Sparkles className="text-blue-400 group-hover:animate-pulse shrink-0" size={18} />}
               <span>Consolidate</span>
             </button>
             <button
               onClick={(e) => { e.stopPropagation(); handleProcess('/stock/category-summary', 'category_summary.xlsx'); }}
               disabled={loading || validating || files.length === 0}
-              className="flex items-center justify-center gap-2 px-6 py-4 bg-blue-600 text-white rounded-2xl font-semibold hover:bg-blue-700 active:scale-95 transition-all disabled:opacity-50 disabled:pointer-events-none group shadow-lg shadow-blue-500/20"
+              className="flex items-center justify-center gap-2 px-3 py-4 bg-blue-600 text-white rounded-2xl text-sm font-semibold hover:bg-blue-700 active:scale-95 transition-all disabled:opacity-50 disabled:pointer-events-none group shadow-lg shadow-blue-500/20 whitespace-nowrap"
             >
-              {loading || validating ? <Loader2 className="animate-spin" size={20} /> : <FileText className="text-blue-200" size={20} />}
+              {loadingEndpoint === '/stock/category-summary' || validating ? <Loader2 className="animate-spin shrink-0" size={18} /> : <FileText className="text-blue-200 shrink-0" size={18} />}
               <span>Summary</span>
+            </button>
+            <button
+              onClick={(e) => { e.stopPropagation(); handleProcess('/stock/essentails', 'essential_stock_details.xlsx'); }}
+              disabled={loading || validating || files.length === 0}
+              className="flex items-center justify-center gap-2 px-3 py-4 bg-emerald-600 text-white rounded-2xl text-sm font-semibold hover:bg-emerald-700 active:scale-95 transition-all disabled:opacity-50 disabled:pointer-events-none group shadow-lg shadow-emerald-500/20 whitespace-nowrap"
+            >
+              {loadingEndpoint === '/stock/essentails' || validating ? <Loader2 className="animate-spin shrink-0" size={18} /> : <ClipboardList className="text-emerald-200 shrink-0" size={18} />}
+              <span>Essential Stock</span>
             </button>
           </div>
         </div>
