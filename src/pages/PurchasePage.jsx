@@ -1,5 +1,5 @@
 import React, { useState, useRef } from 'react';
-import { BarChart2, Upload, CheckCircle2, Loader2, CreditCard } from 'lucide-react';
+import { BarChart2, CheckCircle2, Loader2, CreditCard, CalendarClock, Receipt } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api from '../utils/api';
 import { downloadBlob, downloadSampleCSV } from '../utils/download';
@@ -14,11 +14,24 @@ const PURCHASE_HEADERS = [
   'Purchase Date'
 ];
 
+const PURCHASE_ORDER_HEADERS = [
+  'Invoice Date',
+  'Invoice No',
+  'Distributor Name',
+  'Invoice Amount'
+];
+
+const ALL_PURCHASE_HEADERS = [
+  ...PURCHASE_HEADERS,
+  ...PURCHASE_ORDER_HEADERS.filter((header) => !PURCHASE_HEADERS.includes(header))
+];
+
 const PurchasePage = () => {
   const [file, setFile] = useState(null);
-  const [loading, setLoading] = useState(false);
+  const [activeAction, setActiveAction] = useState(null);
   const [validating, setValidating] = useState(false);
   const fileInputRef = useRef(null);
+  const isSubmitting = activeAction !== null;
 
   const handleFileChange = async (e) => {
     const selectedFile = e.target.files[0];
@@ -26,7 +39,10 @@ const PurchasePage = () => {
 
     setValidating(true);
     try {
-      const result = await validateFile(selectedFile, 'purchase', PURCHASE_HEADERS);
+      const result = await validateFile(selectedFile, 'purchase', [
+        PURCHASE_HEADERS,
+        PURCHASE_ORDER_HEADERS,
+      ]);
       if (!result.isValid) {
         toast.error(result.error);
         if (fileInputRef.current) fileInputRef.current.value = '';
@@ -42,32 +58,56 @@ const PurchasePage = () => {
     }
   };
 
-  const handleUpload = async () => {
+  const submitPurchaseFile = async ({ endpoint, fileName, successMessage, actionKey }) => {
     if (!file) {
       toast.error('Please select a file first');
       return;
     }
 
-    setLoading(true);
+    setActiveAction(actionKey);
     const formData = new FormData();
     formData.append('file', file);
 
     try {
-      const response = await api.post('/purchase', formData, {
+      const response = await api.post(endpoint, formData, {
         responseType: 'blob',
         headers: { 'Content-Type': 'multipart/form-data' },
       });
 
-      downloadBlob(response.data, `processed_purchase_${Date.now()}.xlsx`);
-      toast.success('Purchase data processed successfully!');
+      downloadBlob(response.data, fileName);
+      toast.success(successMessage);
       setFile(null);
       if (fileInputRef.current) fileInputRef.current.value = '';
     } catch (error) {
       console.error(error);
     } finally {
-      setLoading(false);
+      setActiveAction(null);
     }
   };
+
+  const handleUpload = () =>
+    submitPurchaseFile({
+      endpoint: '/purchase',
+      fileName: `processed_purchase_${Date.now()}.xlsx`,
+      successMessage: 'Purchase data processed successfully!',
+      actionKey: 'purchase',
+    });
+
+  const handlePostDatedCheque = () =>
+    submitPurchaseFile({
+      endpoint: '/purchase/order',
+      fileName: 'purchase_post_dated_cheque.xlsx',
+      successMessage: 'Post Dated Cheque processed successfully!',
+      actionKey: 'pdc',
+    });
+
+  const handleSupplierOutstanding = () =>
+    submitPurchaseFile({
+      endpoint: '/purchase/supplier-outstanding',
+      fileName: 'purchase_supplier_outstanding.xlsx',
+      successMessage: 'Supplier Outstanding processed successfully!',
+      actionKey: 'supplierOutstanding',
+    });
 
   const triggerFileInput = () => {
     fileInputRef.current.click();
@@ -129,28 +169,66 @@ const PurchasePage = () => {
                 )}
               </div>
 
-              <button
-                onClick={(e) => { e.stopPropagation(); handleUpload(); }}
-                disabled={loading || validating || !file}
-                className="w-full py-5 bg-emerald-600 text-white rounded-2xl font-bold text-lg hover:bg-emerald-700 active:scale-[0.98] transition-all disabled:opacity-50 disabled:pointer-events-none shadow-xl shadow-emerald-500/20 flex items-center justify-center gap-3"
-              >
-                {loading || validating ? (
-                  <>
-                    <Loader2 className="animate-spin" size={24} />
-                    <span>{validating ? 'Validating...' : 'Uploading...'}</span>
-                  </>
-                ) : (
-                  <span>Upload Purchase</span>
-                )}
-              </button>
+              <div className="space-y-4">
+                <button
+                  onClick={(e) => { e.stopPropagation(); handleUpload(); }}
+                  disabled={isSubmitting || validating || !file}
+                  className="w-full py-5 bg-emerald-600 text-white rounded-2xl font-bold text-lg hover:bg-emerald-700 active:scale-[0.98] transition-all disabled:opacity-50 disabled:pointer-events-none shadow-xl shadow-emerald-500/20 flex items-center justify-center gap-3"
+                >
+                  {activeAction === 'purchase' || validating ? (
+                    <>
+                      <Loader2 className="animate-spin" size={24} />
+                      <span>{validating ? 'Validating...' : 'Uploading...'}</span>
+                    </>
+                  ) : (
+                    <span>Upload Purchase</span>
+                  )}
+                </button>
+
+                <button
+                  onClick={(e) => { e.stopPropagation(); handlePostDatedCheque(); }}
+                  disabled={isSubmitting || validating || !file}
+                  className="w-full py-4 bg-white border-2 border-emerald-600 text-emerald-700 rounded-2xl font-bold text-lg hover:bg-emerald-50 active:scale-[0.98] transition-all disabled:opacity-50 disabled:pointer-events-none shadow-sm flex items-center justify-center gap-3"
+                >
+                  {activeAction === 'pdc' ? (
+                    <>
+                      <Loader2 className="animate-spin" size={22} />
+                      <span>Processing Post Dated Cheque...</span>
+                    </>
+                  ) : (
+                    <>
+                      <CalendarClock size={22} />
+                      <span>Post Dated Cheque</span>
+                    </>
+                  )}
+                </button>
+
+                <button
+                  onClick={(e) => { e.stopPropagation(); handleSupplierOutstanding(); }}
+                  disabled={isSubmitting || validating || !file}
+                  className="w-full py-4 bg-white border-2 border-emerald-600 text-emerald-700 rounded-2xl font-bold text-lg hover:bg-emerald-50 active:scale-[0.98] transition-all disabled:opacity-50 disabled:pointer-events-none shadow-sm flex items-center justify-center gap-3"
+                >
+                  {activeAction === 'supplierOutstanding' ? (
+                    <>
+                      <Loader2 className="animate-spin" size={22} />
+                      <span>Processing Supplier Outstanding...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Receipt size={22} />
+                      <span>Supplier Outstanding</span>
+                    </>
+                  )}
+                </button>
+              </div>
             </div>
           </div>
 
           <div className="w-full lg:w-[350px] shrink-0">
             <ExcelFormatCard
-              headers={PURCHASE_HEADERS}
+              headers={ALL_PURCHASE_HEADERS}
               moduleName="Purchase"
-              onDownloadSample={() => downloadSampleCSV(PURCHASE_HEADERS, 'purchase_data_sample')}
+              onDownloadSample={() => downloadSampleCSV(ALL_PURCHASE_HEADERS, 'purchase_data_sample')}
             />
           </div>
         </div>

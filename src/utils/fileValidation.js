@@ -42,7 +42,7 @@ const findHeaderRow = (rows, requiredHeaders) => {
  * Validates file based on filename keyword and optionally internal headers.
  * @param {File} file - The file object to validate.
  * @param {string} keyword - The keyword to look for in the filename (e.g., 'stock').
- * @param {string[]} requiredHeaders - List of mandatory headers to check inside the file.
+ * @param {string[] | string[][]} requiredHeaders - Mandatory headers, or an array of accepted header sets.
  * @returns {Promise<{isValid: boolean, error: string | null}>}
  */
 export const validateFile = async (file, keyword, requiredHeaders = []) => {
@@ -74,21 +74,36 @@ export const validateFile = async (file, keyword, requiredHeaders = []) => {
       // Get data as 2D array
       const rows = XLSX.utils.sheet_to_json(worksheet, { header: 1 });
       
+      const headerSets = Array.isArray(requiredHeaders[0])
+        ? requiredHeaders.filter((set) => set.length > 0)
+        : [requiredHeaders];
+
       console.log(`%c[Validation Debug] Starting header detection for: ${file.name}`, "color: #3b82f6; font-weight: bold");
-      const bestMatch = findHeaderRow(rows, requiredHeaders);
-      
-      console.log(`%c[Validation Debug] Best header row index detected: ${bestMatch.index}`, "color: #10b981; font-weight: bold");
-      console.log(`%c[Validation Debug] Final Headers:`, "color: #10b981", bestMatch.headers);
 
-      const normalizedRequired = requiredHeaders.map(normalizeString);
-      const missingHeaders = requiredHeaders.filter(
-        (h, index) => !bestMatch.headers.includes(normalizedRequired[index])
-      );
+      let bestMissing = null;
+      for (const headerSet of headerSets) {
+        const bestMatch = findHeaderRow(rows, headerSet);
+        console.log(`%c[Validation Debug] Best header row index detected: ${bestMatch.index}`, "color: #10b981; font-weight: bold");
+        console.log(`%c[Validation Debug] Final Headers:`, "color: #10b981", bestMatch.headers);
 
-      if (missingHeaders.length > 0) {
+        const normalizedRequired = headerSet.map(normalizeString);
+        const missingHeaders = headerSet.filter(
+          (h, index) => !bestMatch.headers.includes(normalizedRequired[index])
+        );
+
+        if (missingHeaders.length === 0) {
+          return { isValid: true, error: null };
+        }
+
+        if (!bestMissing || missingHeaders.length < bestMissing.length) {
+          bestMissing = missingHeaders;
+        }
+      }
+
+      if (bestMissing && bestMissing.length > 0) {
         return {
           isValid: false,
-          error: `Invalid file structure. Missing columns: ${missingHeaders.join(', ')}`
+          error: `Invalid file structure. Missing columns: ${bestMissing.join(', ')}`
         };
       }
     } catch (err) {

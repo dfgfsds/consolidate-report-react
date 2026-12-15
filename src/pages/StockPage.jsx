@@ -13,7 +13,7 @@ const STOCK_HEADERS = [
   'Item Name',
   'Closing Stock On Qty',
   'Stock Value On Purchase Price',
-  'Stock Value On Selling Price'
+  'Stock Value On Selling'
 ];
 
 const STOCK_REPORTS = [
