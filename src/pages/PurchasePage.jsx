@@ -58,7 +58,7 @@ const PurchasePage = () => {
     }
   };
 
-  const submitPurchaseFile = async ({ endpoint, fileName, successMessage, actionKey }) => {
+  const submitPurchaseFile = async ({ endpoint, fileName, successMessage, actionKey, resetFile = false }) => {
     if (!file) {
       toast.error('Please select a file first');
       return;
@@ -76,8 +76,10 @@ const PurchasePage = () => {
 
       downloadBlob(response.data, fileName);
       toast.success(successMessage);
-      setFile(null);
-      if (fileInputRef.current) fileInputRef.current.value = '';
+      if (resetFile) {
+        setFile(null);
+        if (fileInputRef.current) fileInputRef.current.value = '';
+      }
     } catch (error) {
       console.error(error);
     } finally {
@@ -107,6 +109,7 @@ const PurchasePage = () => {
       fileName: 'purchase_supplier_outstanding.xlsx',
       successMessage: 'Supplier Outstanding processed successfully!',
       actionKey: 'supplierOutstanding',
+      resetFile: true,
     });
 
   const triggerFileInput = () => {

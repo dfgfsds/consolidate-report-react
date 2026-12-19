@@ -1,5 +1,5 @@
 import React, { useState, useRef } from 'react';
-import { ShoppingCart, Upload, CheckCircle2, Loader2 } from 'lucide-react';
+import { ShoppingCart, Upload, CheckCircle2, Loader2, Layers } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api from '../utils/api';
 import { downloadBlob, downloadSampleCSV } from '../utils/download';
@@ -17,9 +17,10 @@ const SALES_HEADERS = [
 
 const SalesPage = () => {
   const [file, setFile] = useState(null);
-  const [loading, setLoading] = useState(false);
+  const [activeAction, setActiveAction] = useState(null);
   const [validating, setValidating] = useState(false);
   const fileInputRef = useRef(null);
+  const isSubmitting = activeAction !== null;
 
   const handleFileChange = async (e) => {
     const selectedFile = e.target.files[0];
@@ -27,7 +28,7 @@ const SalesPage = () => {
 
     setValidating(true);
     try {
-      const result = await validateFile(selectedFile, 'sales', SALES_HEADERS);
+      const result = await validateFile(selectedFile, null, []);
       if (!result.isValid) {
         toast.error(result.error);
         if (fileInputRef.current) fileInputRef.current.value = '';
@@ -43,32 +44,48 @@ const SalesPage = () => {
     }
   };
 
-  const handleUpload = async () => {
+  const submitSalesFile = async ({ endpoint, fileName, successMessage, actionKey }) => {
     if (!file) {
       toast.error('Please select a file first');
       return;
     }
 
-    setLoading(true);
+    setActiveAction(actionKey);
     const formData = new FormData();
     formData.append('file', file);
 
     try {
-      const response = await api.post('/sales', formData, {
+      const response = await api.post(endpoint, formData, {
         responseType: 'blob',
         headers: { 'Content-Type': 'multipart/form-data' },
       });
 
-      downloadBlob(response.data, `processed_sales_${Date.now()}.xlsx`);
-      toast.success('Sales data processed successfully!');
+      downloadBlob(response.data, fileName);
+      toast.success(successMessage);
       setFile(null);
       if (fileInputRef.current) fileInputRef.current.value = '';
     } catch (error) {
       console.error(error);
     } finally {
-      setLoading(false);
+      setActiveAction(null);
     }
   };
+
+  const handleUpload = () =>
+    submitSalesFile({
+      endpoint: '/sales',
+      fileName: `processed_sales_${Date.now()}.xlsx`,
+      successMessage: 'Sales data processed successfully!',
+      actionKey: 'sales',
+    });
+
+  const handleCategoryReport = () =>
+    submitSalesFile({
+      endpoint: '/sales/category-report',
+      fileName: 'sales_category_report.xlsx',
+      successMessage: 'Category Report processed successfully!',
+      actionKey: 'categoryReport',
+    });
 
   const triggerFileInput = () => {
     fileInputRef.current.click();
@@ -130,20 +147,40 @@ const SalesPage = () => {
                 )}
               </div>
 
-              <button
-                onClick={(e) => { e.stopPropagation(); handleUpload(); }}
-                disabled={loading || validating || !file}
-                className="w-full py-5 bg-indigo-600 text-white rounded-2xl font-bold text-lg hover:bg-indigo-700 active:scale-[0.98] transition-all disabled:opacity-50 disabled:pointer-events-none shadow-xl shadow-indigo-500/20 flex items-center justify-center gap-3"
-              >
-                {loading || validating ? (
-                  <>
-                    <Loader2 className="animate-spin" size={24} />
-                    <span>{validating ? 'Validating...' : 'Processing...'}</span>
-                  </>
-                ) : (
-                  <span>Upload Sales</span>
-                )}
-              </button>
+              <div className="space-y-4">
+                <button
+                  onClick={(e) => { e.stopPropagation(); handleUpload(); }}
+                  disabled={isSubmitting || validating || !file}
+                  className="w-full py-5 bg-indigo-600 text-white rounded-2xl font-bold text-lg hover:bg-indigo-700 active:scale-[0.98] transition-all disabled:opacity-50 disabled:pointer-events-none shadow-xl shadow-indigo-500/20 flex items-center justify-center gap-3"
+                >
+                  {activeAction === 'sales' || validating ? (
+                    <>
+                      <Loader2 className="animate-spin" size={24} />
+                      <span>{validating ? 'Validating...' : 'Processing...'}</span>
+                    </>
+                  ) : (
+                    <span>Upload Sales</span>
+                  )}
+                </button>
+
+                <button
+                  onClick={(e) => { e.stopPropagation(); handleCategoryReport(); }}
+                  disabled={isSubmitting || validating || !file}
+                  className="w-full py-4 bg-white border-2 border-indigo-600 text-indigo-700 rounded-2xl font-bold text-lg hover:bg-indigo-50 active:scale-[0.98] transition-all disabled:opacity-50 disabled:pointer-events-none shadow-sm flex items-center justify-center gap-3"
+                >
+                  {activeAction === 'categoryReport' ? (
+                    <>
+                      <Loader2 className="animate-spin" size={22} />
+                      <span>Processing Category Report...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Layers size={22} />
+                      <span>Category Report</span>
+                    </>
+                  )}
+                </button>
+              </div>
             </div>
           </div>
 
