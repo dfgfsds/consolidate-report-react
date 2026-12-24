@@ -56,7 +56,7 @@ export const validateFile = async (file, keyword, requiredHeaders = []) => {
   }
 
   // 2. Keyword Validation
-  if (!file.name.toLowerCase().includes(keyword.toLowerCase())) {
+  if (keyword && !file.name.toLowerCase().includes(keyword.toLowerCase())) {
     return {
       isValid: false,
       error: `Please upload a valid ${keyword} file. The filename must contain "${keyword}".`
